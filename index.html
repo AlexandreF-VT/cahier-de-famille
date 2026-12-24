@@ -131,7 +131,7 @@ window.FAMILLE={url:'https://lxjqizgproooayddguez.supabase.co',cle:'sb_publishab
   const lis=()=>{try{return localStorage.getItem('code-famille')||''}catch{return''}},ecris=c=>{try{c?localStorage.setItem('code-famille',c):localStorage.removeItem('code-famille')}catch{}};
   let code=lis();const m=location.hash.match(/^#cahier-([a-z0-9-]+)$/i);if(m){code=m[1].toLowerCase();ecris(code);history.replaceState(null,'',location.pathname)}
   const rpc=async(f,a)=>{const r=await fetch(FAMILLE.url+'/rest/v1/rpc/'+f,{method:'POST',headers:{'content-type':'application/json',apikey:FAMILLE.cle},body:JSON.stringify({p_code:code,...a})});
-    if(!r.ok){const e=await r.json().catch(()=>({}));throw{code:e.code==='28000'?'code':'unavailable'}}const t=await r.text();return t?JSON.parse(t):null};
+    if(!r.ok){const e=await r.json().catch(()=>({}));throw{code:e.code==='28000'?'code':'unavailable'}}const t=await r.text(),d=t?JSON.parse(t):null;if(d?.recettes)d.recettes=d.recettes.filter(x=>!x.ote);return d};
   const subs=[];let donnees=null,enCours=null;
   const diffuse=()=>{for(const s of subs){const l=donnees[s.c]||[];s.f({docs:l.map(({id,...d})=>({id,exists:true,data:()=>d})),size:l.length,metadata:{fromCache:false}})}};
   const relit=()=>enCours||=rpc('famille_lire').then(d=>{const change=JSON.stringify(d)!==JSON.stringify(donnees);donnees=d;if(change)diffuse()}).finally(()=>enCours=null);
@@ -151,7 +151,7 @@ window.FAMILLE={url:'https://lxjqizgproooayddguez.supabase.co',cle:'sb_publishab
 {
 /* ---------- Outils ---------- */
 const FAM=!!window.FAMILLE; // page familiale : consultation, quantités et courses seulement
-const PROJET=''; // projet Supabase du cahier familial, vide tant qu'il n'existe pas
+const PROJET='lxjqizgproooayddguez'; // projet Supabase du cahier familial
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const N=s=>String(s??'').toLowerCase().replace(/œ/g,'oe').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -408,7 +408,7 @@ const json64=o=>`convert_from(decode('${b64(JSON.stringify(o))}','base64'),'UTF8
 const partageable=({id,photos,motifs,doutes,statut,...r})=>({...r,photos:[],statut:'ok',motifs:[],doutes:[]});
 const requetes=(rs,deja)=>{const neuf={},qs=[];let lot={},n=0;const vide=()=>{if(n)qs.push(`insert into prive.recettes(id,data) select key,value from jsonb_each(${json64(lot)}) on conflict(id) do update set data=excluded.data,maj=now()`);lot={};n=0};
   for(const r of rs){const d=partageable(r),t=JSON.stringify(d);neuf[r.id]=signe(t);if(deja[r.id]!==neuf[r.id]){lot[r.id]=d;n+=t.length;if(n>300000)vide()}}vide();
-  if(rs.length&&Object.keys(deja).some(i=>!neuf[i]))qs.push(`delete from prive.recettes where not ${json64(rs.map(r=>r.id))} ? id`);return{qs,neuf}};
+  if(rs.length&&Object.keys(deja).some(i=>!neuf[i]))qs.push(`update prive.recettes set data='{"ote":true}',maj=now() where not ${json64(rs.map(r=>r.id))} ? id`);return{qs,neuf}};
 const envoyer=async()=>{if(envoi||!mcp||!PROJET)return;envoi=true;const p=$('partage');let deja={};try{deja=JSON.parse(garde.get('famille')||'{}')}catch{}
   const{qs,neuf}=requetes(ok(),deja);try{p.textContent=qs.length?'Envoi à la famille…':p.textContent;for(const query of qs)await mcp.callTool('Supabase','execute_sql',{project_id:PROJET,query});garde.set('famille',JSON.stringify(neuf));p.textContent=`Page de la famille à jour : ${Object.keys(neuf).length} recette${Object.keys(neuf).length>1?'s':''}.`}
   catch{p.innerHTML='La page de la famille n’a pas pu être mise à jour. <button data-a="envoyer">Réessayer</button>'}envoi=false};
